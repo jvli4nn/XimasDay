@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Xima Birthday Experience</title>
+
+<!-- GSAP -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+
+<!-- THREE -->
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+
+<!-- FIREBASE MODULAR -->
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import { getFirestore, collection, addDoc } 
+from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "YOUR_KEY",
+  authDomain: "YOUR_DOMAIN",
+  projectId: "YOUR_PROJECT_ID"
+};
+
+const app = initializeApp(firebaseConfig);
+window.db = getFirestore(app);
+window.addDoc = addDoc;
+window.collection = collection;
+</script>
+
+<style>
+body{
+margin:0;
+overflow:hidden;
+background:black;
+color:white;
+font-family:Arial;
+}
+
+.scene{
+position:absolute;
+width:100%;
+height:100%;
+display:flex;
+align-items:center;
+justify-content:center;
+flex-direction:column;
+transition:1.2s;
+}
+
+.hidden{opacity:0;pointer-events:none;transform:scale(1.05);}
+
+h1{
+font-size:3rem;
+text-align:center;
+letter-spacing:2px;
+text-shadow:0 0 25px white;
+}
+
+.btn{
+padding:12px 28px;
+border:1px solid white;
+background:transparent;
+color:white;
+cursor:pointer;
+margin-top:15px;
+transition:.3s;
+}
+.btn:hover{background:white;color:black;}
+
+input{
+padding:12px;
+width:80%;
+max-width:320px;
+margin-top:12px;
+background:black;
+border:1px solid white;
+color:white;
+outline:none;
+}
+
+#mute{
+position:fixed;
+top:10px;
+right:10px;
+z-index:999;
+}
+
+/* petals */
+.petal{
+position:absolute;
+width:8px;
+height:8px;
+background:white;
+opacity:.5;
+border-radius:50%;
+animation:fall linear infinite;
+}
+
+@keyframes fall{
+from{transform:translateY(-10vh);}
+to{transform:translateY(110vh);}
+}
+
+canvas{display:block;}
+</style>
+</head>
+
+<body>
+
+<button id="mute" class="btn">Mute</button>
+
+<!-- 🌌 INTRO -->
+<div id="intro" class="scene">
+<h1>Happy Birthday Xima 🎂</h1>
+<button class="btn" onclick="start()">Start</button>
+</div>
+
+<!-- 🎂 CAKE -->
+<div id="cakeScene" class="scene hidden">
+<canvas id="cake"></canvas>
+<p id="cakeText"></p>
+</div>
+
+<!-- ✍️ WISH -->
+<div id="wishScene" class="scene hidden">
+<h1>Make a wish 🕯️</h1>
+<input id="wishInput" placeholder="Type your wish here..."/>
+<button class="btn" onclick="submitWish()">Submit Wish 🕊️</button>
+</div>
+
+<!-- 🎉 -->
+<div id="celebration" class="scene hidden">
+<h1>HAPPY BIRTHDAY AGAIN 🎂🤍</h1>
+</div>
+
+<!-- 💬 -->
+<div id="love" class="scene hidden">
+<h1>Do you love this?</h1>
+<button class="btn" onclick="yes()">Yes 🙆🏻</button>
+<button class="btn" id="noBtn">No 🙅🏻</button>
+</div>
+
+<!-- 💌 FINAL -->
+<div id="final" class="scene hidden">
+<div style="width:80%;max-width:700px;line-height:1.6;text-align:center;">
+Hii my baccha, happy birthday 🤍
+
+I don’t even know how to say this properly, but you really mean a lot to me. Ajke amar shona bacchar birthday sooo.. here’s a little gift i prepared for you. 
+
+Apni amar kolijar tukra kintu, mone rakhben. Xima, I might not say it all the time, but I genuinely care about you a lot, my dear. The way you are, the way you talk, even the small things you do, they matter to me more than you think.
+
+I hope this year gives you everything you’ve been quietly wishing for. Tomar shob iccha gula puron hok, and I hope you actually feel happy, not just pretend to be.
+
+And ami jani there’s things we don’t know about each other, might never will, but i’ll try to get to know you better. Always remember je, amar jotodin nishash ase, someone will always love you for who you are. And selfishly, I hope I get to be a part of your life through all of it.
+
+Because, you’re not just someone to me, you’re something I’d never want to lose.
+
+Hope you liked it baccha 🍥
+Yours truly
+Saara.
+</div>
+
+<button class="btn" id="bouquet">🌹 Bouquet</button>
+<p id="paper" style="display:none;margin-top:20px;">I Love You, Simanto</p>
+</div>
+
+<script>
+/* ---------------- AUDIO ---------------- */
+let audio = new Audio("https://cdn.pixabay.com/audio/2023/03/13/audio_7c2c2b2b7b.mp3");
+audio.loop = true;
+audio.volume = 0.4;
+
+/* ---------------- PETALS ---------------- */
+for(let i=0;i<35;i++){
+let p=document.createElement("div");
+p.className="petal";
+p.style.left=Math.random()*100+"%";
+p.style.animationDuration=(3+Math.random()*6)+"s";
+document.body.appendChild(p);
+}
+
+/* ---------------- STATE MACHINE ---------------- */
+let state = 0;
+
+function start(){
+gsap.to("#intro",{opacity:0,duration:1,onComplete:()=>{
+show("cakeScene");
+initCake();
+}});
+}
+
+/* ---------------- THREE CAKE (OPTIMIZED) ---------------- */
+let scene,camera,renderer;
+let candles = [];
+let extinguished = 0; // 19 logical candles
+
+function initCake(){
+scene = new THREE.Scene();
+camera = new THREE.PerspectiveCamera(75,innerWidth/innerHeight,0.1,1000);
+
+renderer = new THREE.WebGLRenderer({canvas:document.getElementById("cake"),alpha:true});
+renderer.setSize(innerWidth,innerHeight);
+
+camera.position.z = 6;
+
+/* cake base */
+let cake = new THREE.Mesh(
+new THREE.CylinderGeometry(2,2,1,32),
+new THREE.MeshBasicMaterial({color:0xffffff})
+);
+scene.add(cake);
+
+/* 🔥 ONLY 7 PHYSICAL CANDLES (optimized) */
+for(let i=0;i<7;i++){
+let c = new THREE.Mesh(
+new THREE.CylinderGeometry(0.05,0.05,1),
+new THREE.MeshBasicMaterial({color:0xffffff})
+);
+
+c.position.set(Math.cos(i*0.9)*2,1,Math.sin(i*0.9)*2);
+
+/* each candle represents multiple logical candles */
+c.userData = {hits:0};
+scene.add(c);
+candles.push(c);
+}
+
+animate();
+}
+
+function animate(){
+requestAnimationFrame(animate);
+renderer.render(scene,camera);
+}
+
+/* click raycast */
+window.addEventListener("click",(e)=>{
+let ray = new THREE.Raycaster();
+let mouse = new THREE.Vector2(
+(e.clientX/window.innerWidth)*2-1,
+-(e.clientY/window.innerHeight)*2+1
+);
+
+ray.setFromCamera(mouse,camera);
+let hits = ray.intersectObjects(candles);
+
+if(hits.length){
+let c = hits[0].object;
+
+c.userData.hits++;
+extinguished++;
+
+/* visual fade stages */
+if(c.userData.hits === 1){
+c.material.color.set(0xaaaaaa);
+}
+if(c.userData.hits === 2){
+c.material.color.set(0x333333);
+}
+
+/* flame "off" effect */
+if(c.userData.hits >= 3){
+c.material.transparent = true;
+c.material.opacity = 0.2;
+}
+
+checkCandles();
+}
+});
+
+function checkCandles(){
+if(extinguished >= 19){
+document.getElementById("cakeText").innerText="Make a wish baccha 🕯️";
+
+setTimeout(()=>{
+show("wishScene");
+},1200);
+}
+}
+
+/* ---------------- WISH BACKEND ---------------- */
+async function submitWish(){
+let wish = document.getElementById("wishInput").value;
+if(!wish) return;
+
+await addDoc(collection(window.db,"wishes"),{
+text:wish,
+time:Date.now()
+});
+
+show("celebration");
+
+setTimeout(()=>{
+show("love");
+},2500);
+}
+
+/* ---------------- LOVE ---------------- */
+let noBtn=document.getElementById("noBtn");
+let clicks=0;
+
+noBtn.addEventListener("click",()=>{
+clicks++;
+if(clicks<3){
+noBtn.style.position="absolute";
+noBtn.style.left=Math.random()*80+"%";
+noBtn.style.top=Math.random()*80+"%";
+}else{
+alert("Just say yes kutta 😡");
+noBtn.remove();
+}
+});
+
+function yes(){
+show("final");
+}
+
+/* ---------------- BOUQUET ---------------- */
+document.getElementById("bouquet").onclick=()=>{
+let p=document.getElementById("paper");
+p.style.display="block";
+setTimeout(()=>p.style.display="none",5000);
+};
+
+/* ---------------- SCENE HANDLER ---------------- */
+function show(id){
+document.querySelectorAll(".scene").forEach(s=>{
+s.classList.add("hidden");
+});
+document.getElementById(id).classList.remove("hidden");
+}
+
+/* ---------------- MUSIC ---------------- */
+document.getElementById("mute").onclick=()=>{
+if(audio.paused) audio.play();
+else audio.pause();
+};
+audio.play();
+</script>
+
+</body>
+</html>
